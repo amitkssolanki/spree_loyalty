@@ -1,0 +1,2 @@
+bump:
+  file: "lib/spree_loyalty/version.rb"

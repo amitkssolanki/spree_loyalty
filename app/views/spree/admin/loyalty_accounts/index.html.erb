@@ -1,0 +1,37 @@
+<% content_for :page_title do %>
+  Loyalty Accounts
+<% end %>
+
+<%= render_table @collection, :loyalty_accounts %>
+
+<div class="card mt-3">
+  <div class="card-header">
+    <h5 class="mb-0">Adjust a balance</h5>
+  </div>
+  <div class="card-body">
+    <p class="text-muted">
+      Comp or correct a customer's points balance (e.g. service recovery). Positive numbers add
+      points, negative numbers deduct — both are logged in Loyalty Transactions as an
+      <code>adjusted</code> entry.
+    </p>
+    <%= form_tag spree.adjust_points_admin_loyalty_accounts_path, method: :post do %>
+      <div class="row g-2 align-items-end">
+        <div class="col-auto">
+          <%= label_tag :account_id, 'Account ID' %>
+          <%= number_field_tag :account_id, nil, class: 'form-control', required: true %>
+        </div>
+        <div class="col-auto">
+          <%= label_tag :points, 'Points (+/-)' %>
+          <%= number_field_tag :points, nil, class: 'form-control', required: true %>
+        </div>
+        <div class="col-auto">
+          <%= label_tag :note, 'Note' %>
+          <%= text_field_tag :note, nil, class: 'form-control' %>
+        </div>
+        <div class="col-auto">
+          <%= button_tag 'Adjust', type: :submit, class: 'btn btn-primary' %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

@@ -1,0 +1,5 @@
+en:
+  spree_loyalty:
+    account_id: "Account ID"
+    points: "Points"
+    adjust: "Adjust"
