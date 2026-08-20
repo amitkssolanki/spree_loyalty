@@ -21,6 +21,12 @@ RSpec.describe SpreeLoyalty::OrderCompletedSubscriber do
       user = create(:user)
       order = create(:order, user: user, state: 'complete', completed_at: Time.current)
       create(:line_item, order: order, price: 10.00, quantity: 1)
+      # Same real bug as accrual_spec.rb: a factory-created line_item
+      # doesn't update the order's own cached item_total without both the
+      # reload (busts a possibly-stale, already-memoized empty line_items
+      # association) and update_with_updater! (persists the recomputed
+      # total) — see that file's own comment for the full story.
+      order.reload.update_with_updater!
 
       event = Spree::Event.new(name: 'order.completed', payload: { 'id' => order.to_param })
 

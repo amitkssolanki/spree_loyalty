@@ -15,7 +15,27 @@ RSpec.describe SpreeLoyalty::Accrual do
   context 'with a logged-in customer' do
     let(:order) { create(:order, user: user, store: store, state: 'complete', completed_at: Time.current) }
 
-    before { create(:line_item, order: order, price: 19.99, quantity: 1) }
+    # A real bug found running this spec for the first time against actual
+    # Postgres (not caught before now — this dummy app never existed on
+    # this machine): creating a line_item via the factory directly does
+    # NOT update the order's own cached item_total column — that only
+    # happens through Spree's own order-update pipeline
+    # (order.update_with_updater!), which the normal checkout flow
+    # triggers but a direct factory create bypasses. Without this, every
+    # example below silently computed Accrual off a real item_total of 0.
+    #
+    # The `order.reload` immediately before update_with_updater! matters —
+    # confirmed live, intermittently, running this suite alongside its
+    # siblings: `order` (Order#new_record? already false via `let`) can
+    # already have a memoized, empty `line_items` association loaded from
+    # whatever touched it during the order's own creation/validation,
+    # *before* the line_item above was created — update_totals then sums
+    # that stale empty association instead of querying fresh. Reloading
+    # busts the association cache so update_totals sees the real row.
+    before do
+      create(:line_item, order: order, price: 19.99, quantity: 1)
+      order.reload.update_with_updater!
+    end
 
     it 'awards points_per_dollar points per dollar of item_total, floored' do
       account = described_class.call(order.reload)
@@ -36,6 +56,7 @@ RSpec.describe SpreeLoyalty::Accrual do
 
       second_order = create(:order, user: user, store: store, state: 'complete', completed_at: Time.current)
       create(:line_item, order: second_order, price: 5.00, quantity: 1)
+      second_order.reload.update_with_updater!
       second_account = described_class.call(second_order.reload)
 
       expect(second_account.id).to eq(first_account.id)
