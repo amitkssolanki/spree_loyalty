@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.1
+
+Test/docs-only release — no `app/`/`lib/` runtime code changed. Generating this gem's dummy app for
+the first time on a real Postgres surfaced two real bugs its specs had never actually caught:
+
+- Fixed a real test-isolation bug: `accrual_spec.rb` and `order_completed_subscriber_spec.rb` both
+  created a line item directly via factory, then expected `order.item_total` to reflect it — but
+  Spree only recalculates that column through its real order-update pipeline, which a direct
+  factory create bypasses entirely (the normal checkout flow triggers it; this test fixture never
+  did). Calling that pipeline alone was intermittently insufficient too — `order` could already
+  have a stale, memoized empty `line_items` association loaded from earlier in its own
+  creation/validation, and `update_totals` summed that instead of querying fresh. An explicit
+  `order.reload` immediately before recalculating fixes it — verified stable across 5+ repeated
+  full-suite runs (was flaky before, depending on run/example order).
+- Normalized `config/locales/en.yml` via `i18n-tasks normalize` (pre-existing, unrelated gap).
+
+Full suite: 32 examples, 0 failures (was flaky, up to 6 failures depending on run order).
+Coverage: 75.00% (63/84 lines). Brakeman clean.
+
 ## 0.1.0
 
 - First release: points-based loyalty program for Spree Commerce, POS-agnostic by design.
