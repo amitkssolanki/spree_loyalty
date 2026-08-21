@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.2
+
+Security fix — a real double-spend race in `SpreeLoyalty::Redemption`, found and reproduced live
+during a security review (not hypothetical): the service validated `points <= account.points_balance`,
+then later wrote `account.points_balance - points` computed in Ruby, with no row lock in between.
+Two concurrent redemptions for the same account (a double-clicked "Redeem" button, two tabs, or a
+scripted request) both read the same pre-redemption balance, both passed validation, and both
+created a real `Spree::StoreCredit` — netting more spendable store credit (real money value) than
+the customer ever had points for. Reproduced against real Postgres: 100 points + two concurrent
+100-point redemptions produced **two** store credits ($2.00) from a $1.00-worth balance.
+
+Fixed by taking a pessimistic row lock (`account.lock!`) at the start of the transaction and
+moving `validate!` inside it, so the read-validate-write sequence is serialized: the second
+redemption waits, re-reads the already-decremented balance, and its validation correctly rejects
+the over-redemption. Re-verified against real Postgres concurrency — the same race now yields
+exactly one store credit ($1.00) and one rejection.
+
 ## 0.1.1
 
 Test/docs-only release — no `app/`/`lib/` runtime code changed. Generating this gem's dummy app for

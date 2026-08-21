@@ -16,11 +16,26 @@ module SpreeLoyalty
 
     def call(account:, points:)
       points = points.to_i
-      validate!(account, points)
-
-      dollars = points_to_dollars(points)
 
       SpreeLoyalty::Account.transaction do
+        # Pessimistic row lock, and re-read the balance under it, BEFORE
+        # validating — without this, redemption is a textbook double-spend
+        # TOCTOU: two concurrent redeem requests for the same account (a
+        # double-clicked "Redeem" button, or two tabs) both read the same
+        # pre-redemption points_balance, both pass validate!, both create a
+        # real Spree::StoreCredit, and the second `points_balance - points`
+        # write clobbers the first — netting more spendable store credit
+        # (real money value) than the customer ever had points for. lock!
+        # serializes the two: the second waits, then re-reads the already-
+        # decremented balance and its validate! correctly rejects the
+        # over-redemption. The whole read-validate-write sequence must be
+        # inside the lock, so validate! moved in here from before the
+        # transaction.
+        account.lock!
+        validate!(account, points)
+
+        dollars = points_to_dollars(points)
+
         store_credit = Spree::StoreCredit.create!(
           user: account.user,
           store: account.store,
