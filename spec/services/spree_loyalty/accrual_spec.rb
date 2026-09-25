@@ -63,6 +63,29 @@ RSpec.describe SpreeLoyalty::Accrual do
       expect(second_account.reload.points_balance).to eq(19 + 5)
     end
 
+    # OI-162 #15: order.completed handled twice (a retried subscriber job, a
+    # re-published event) used to award the points twice.
+    it 'awards an order once, however many times it is handled' do
+      described_class.call(order.reload)
+      account = described_class.call(order.reload)
+
+      expect(account.reload.points_balance).to eq(19)
+      expect(account.lifetime_points_earned).to eq(19)
+      expect(account.transactions.earned.count).to eq(1)
+    end
+
+    it 'leaves the balance untouched when the database refuses a duplicate earned row' do
+      account = described_class.call(order.reload)
+      allow_any_instance_of(ActiveRecord::Associations::CollectionProxy).to receive(:exists?).and_return(false)
+      allow_any_instance_of(SpreeLoyalty::Transaction).to receive(:valid?).and_return(true)
+
+      result = described_class.call(order.reload)
+
+      expect(result.id).to eq(account.id)
+      expect(account.reload.points_balance).to eq(19)
+      expect(SpreeLoyalty::Transaction.where(source: order, kind: 'earned').count).to eq(1)
+    end
+
     it 'earns on item_total, not the order total (delivery fees excluded)' do
       order.update_column(:additional_tax_total, 0)
       shipment = create(:shipment, order: order)

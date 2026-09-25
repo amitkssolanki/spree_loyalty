@@ -11,6 +11,9 @@ module SpreeLoyalty
     belongs_to :source, polymorphic: true, optional: true
 
     validates :kind, inclusion: { in: KINDS }
+    # One row per (source, kind), backed by a unique index (0.1.3). Rows
+    # without a source (manual adjustments) are not constrained.
+    validates :kind, uniqueness: { scope: %i[source_type source_id] }, if: :source_id?
     validates :points, numericality: { other_than: 0 }
     validate :earned_points_are_positive
     validate :redeemed_or_adjusted_points_are_negative_or_positive_appropriately

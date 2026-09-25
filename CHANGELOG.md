@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.3
+
+Accrual is idempotent (OI-162 #15). **One migration** (an index; no data change).
+
+- `SpreeLoyalty::Accrual` awarded an order's points again every time `order.completed` was handled (a subscriber
+  job retried after a partial write, a re-published event). It now takes the account's row lock and does nothing
+  for an order that already has its `earned` row; the lock also serializes two concurrent accruals on one account.
+- New unique index `index_spree_loyalty_transactions_on_source_and_kind` on `(source_type, source_id, kind)`, the
+  database backstop, with a matching model validation. Rows without a source (manual adjustments) are
+  unconstrained. If two runs ever pass the check together, the loser's whole transaction rolls back.
+- The migration checks for existing duplicates first and, if it finds any, stops with the rows to look at,
+  changing nothing. Both production databases were checked read-only before release: 0 loyalty transactions,
+  0 duplicates. Hosts: `bin/rails railties:install:migrations FROM=spree_loyalty` then `db:migrate`.
+
 ## 0.1.2
 
 Security fix — a real double-spend race in `SpreeLoyalty::Redemption`, found and reproduced live
